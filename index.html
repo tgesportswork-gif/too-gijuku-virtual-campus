@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>東奥義塾バーチャルキャンパス</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="TemplateData/style.css">
@@ -10,11 +13,21 @@
 <body>
   <canvas id="unity-canvas" tabindex="-1"></canvas>
   <div id="loading">
+    <img src="TemplateData/logo.png" alt="TOO GIJUKU JUNIOR &amp; SENIOR HIGH SCHOOL">
     <h1>東奥義塾バーチャルキャンパス</h1>
     <div id="bar"><div id="fill"></div></div>
     <p id="message">読み込み中…</p>
   </div>
+  <div id="safe"></div>
+  <button id="full" type="button" hidden>全画面</button>
   <button id="exit" type="button" hidden>終了</button>
+  <div id="start" class="panel" hidden>
+    <div class="box">
+      <p id="start-text"></p>
+      <button id="start-no" type="button">このまま続ける</button>
+      <button id="start-yes" type="button" class="primary">全画面にする</button>
+    </div>
+  </div>
   <div id="confirm" class="panel" role="dialog" aria-modal="true" aria-labelledby="confirm-text" hidden>
     <div class="box">
       <p id="confirm-text">バーチャルキャンパスを終了しますか？</p>
@@ -41,7 +54,7 @@
     const exitButton = document.getElementById("exit");
     const confirmPanel = document.getElementById("confirm");
     const ended = document.getElementById("ended");
-    const closeConfirm = () => { confirmPanel.hidden = true; canvas.focus(); };
+    const closeConfirm = () => { confirmPanel.hidden = true; canvas.focus({ preventScroll: true }); };
     // 確認中・終了後のキー操作をUnityへ渡さない（Unityより先に登録する）
     window.addEventListener("keydown", e => {
       if (confirmPanel.hidden && ended.hidden) return;
@@ -55,14 +68,64 @@
     document.getElementById("exit-no").addEventListener("click", closeConfirm);
     document.getElementById("exit-yes").addEventListener("click", async () => {
       confirmPanel.hidden = true;
-      exitButton.hidden = true;
+      exitButton.hidden = fullButton.hidden = true;
+      if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       ended.hidden = false;
       document.getElementById("again").focus();
-      try { await window.unityInstance.Quit(); } catch (e) { console.warn(e); }
+      const instance = window.unityInstance;
       window.unityInstance = null;
+      try { await instance.Quit(); } catch (e) { console.warn(e); }
       canvas.remove();
     });
     document.getElementById("again").addEventListener("click", () => location.reload());
+    // 全画面：対応ブラウザは全画面API、iPhoneは上スワイプでSafariのバーを隠す
+    const root = document.documentElement;
+    const fullButton = document.getElementById("full");
+    const startPanel = document.getElementById("start");
+    // iPadの全画面は下向きのドラッグで解除され、移動操作とぶつかるため使わない
+    const iPad = /iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const requestFull = iPad ? null : root.requestFullscreen || root.webkitRequestFullscreen;
+    const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    const swipeMode = !requestFull && /iPhone|iPod/.test(navigator.userAgent) && !standalone;
+    const landscape = () => window.innerWidth > window.innerHeight;
+    const barsHidden = () => landscape() && window.innerHeight >= Math.min(screen.width, screen.height) - 8;
+    let declined = false;
+    if (swipeMode) root.classList.add("swipe");
+    const enterFull = async () => {
+      try {
+        await requestFull.call(root);
+        if (mobile && screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+      } catch (e) { console.warn(e); }
+    };
+    const closeStart = () => { startPanel.hidden = true; canvas.focus({ preventScroll: true }); };
+    const openStart = () => {
+      document.getElementById("start-text").innerHTML = !swipeMode ? "全画面で表示しますか？"
+        : landscape() ? "<b class='arrow'>↑</b><br>画面を上にスワイプすると<br>全画面になります"
+        : "スマホを横向きにすると<br>全画面にできます";
+      document.getElementById("start-yes").hidden = swipeMode;
+      startPanel.hidden = false;
+    };
+    const updateScreen = () => {
+      if (!window.unityInstance) return;
+      const full = swipeMode ? barsHidden() : isFull();
+      fullButton.hidden = standalone || full || !(swipeMode || requestFull);
+      if (swipeMode) {
+        if (full) { if (!startPanel.hidden) closeStart(); }
+        else if (!startPanel.hidden || (landscape() && !declined && confirmPanel.hidden)) openStart();
+      }
+      // ノッチやホームバーの余白をUnity側のボタン配置へ伝える
+      const safe = getComputedStyle(document.getElementById("safe"));
+      window.unityInstance.SendMessage("WebGL HUD", "SetSafeArea",
+        parseFloat(safe.paddingRight) / window.innerWidth + "," + parseFloat(safe.paddingBottom) / window.innerHeight);
+    };
+    for (const type of ["resize", "orientationchange", "fullscreenchange", "webkitfullscreenchange"])
+      window.addEventListener(type, () => { updateScreen(); setTimeout(updateScreen, 400); });
+    fullButton.addEventListener("click", () => {
+      if (swipeMode) openStart(); else { enterFull(); canvas.focus({ preventScroll: true }); }
+    });
+    document.getElementById("start-no").addEventListener("click", () => { declined = true; closeStart(); });
+    document.getElementById("start-yes").addEventListener("click", () => { closeStart(); enterFull(); });
     createUnityInstance(canvas, {
       dataUrl: "Build/WebGL.data",
       frameworkUrl: "Build/WebGL.framework.js",
@@ -74,7 +137,9 @@
       // スマホは描画負荷を抑えるため解像度の上限を設ける
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2)
     }, p => { fill.style.width = Math.round(p * 100) + "%"; })
-      .then(instance => { window.unityInstance = instance; loading.remove(); exitButton.hidden = false; canvas.focus(); })
+      .then(instance => { window.unityInstance = instance; loading.remove(); exitButton.hidden = false; canvas.focus({ preventScroll: true });
+        updateScreen();
+        if (mobile && !swipeMode && !standalone && requestFull && /Android/i.test(navigator.userAgent)) openStart(); })
       .catch(e => { message.textContent = "読み込みに失敗しました: " + e; });
   </script>
 </body>
