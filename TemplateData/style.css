@@ -5,3 +5,14 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #bar { width: min(320px, 70vw); height: 6px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
 #fill { width: 0; height: 100%; background: #fff; }
 #message { font-size: 13px; margin: 14px 0 0; }
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+#exit { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); min-width: 72px; min-height: 44px; padding: 0 18px; border: 1px solid rgba(255,255,255,.6); border-radius: 8px; background: rgba(20,30,50,.75); color: #fff; font: 600 15px "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }
+#exit:hover { background: rgba(20,30,50,.95); }
+.panel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 20px; background: rgba(0,0,0,.5); color: #fff; text-align: center; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }
+.panel.solid { background: #1d2b45; }
+.box { padding: 24px; border-radius: 12px; background: #1d2b45; }
+.box p { margin: 0 0 20px; font-size: 16px; line-height: 1.7; }
+.box button { min-width: 120px; min-height: 44px; margin: 4px; padding: 0 16px; border: 1px solid rgba(255,255,255,.6); border-radius: 8px; background: transparent; color: #fff; }
+.box button.primary { background: #fff; color: #1d2b45; font-weight: 600; }
+button:focus-visible { outline: 3px solid #8ec5ff; outline-offset: 2px; }

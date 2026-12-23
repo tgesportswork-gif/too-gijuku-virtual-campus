@@ -14,6 +14,20 @@
     <div id="bar"><div id="fill"></div></div>
     <p id="message">読み込み中…</p>
   </div>
+  <button id="exit" type="button" hidden>終了</button>
+  <div id="confirm" class="panel" role="dialog" aria-modal="true" aria-labelledby="confirm-text" hidden>
+    <div class="box">
+      <p id="confirm-text">バーチャルキャンパスを終了しますか？</p>
+      <button id="exit-no" type="button">続ける</button>
+      <button id="exit-yes" type="button" class="primary">終了する</button>
+    </div>
+  </div>
+  <div id="ended" class="panel solid" hidden>
+    <div class="box">
+      <p>ご来場ありがとうございました。<br>このページは閉じて大丈夫です。</p>
+      <button id="again" type="button" class="primary">もう一度入る</button>
+    </div>
+  </div>
   <script src="Build/WebGL.loader.js"></script>
   <script>
     const canvas = document.getElementById("unity-canvas");
@@ -23,6 +37,32 @@
     canvas.addEventListener("contextmenu", e => e.preventDefault());
     const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
                    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    // 終了ボタン：確認 → Unityを停止 → 終了画面
+    const exitButton = document.getElementById("exit");
+    const confirmPanel = document.getElementById("confirm");
+    const ended = document.getElementById("ended");
+    const closeConfirm = () => { confirmPanel.hidden = true; canvas.focus(); };
+    // 確認中・終了後のキー操作をUnityへ渡さない（Unityより先に登録する）
+    window.addEventListener("keydown", e => {
+      if (confirmPanel.hidden && ended.hidden) return;
+      e.stopImmediatePropagation();
+      if (e.key === "Escape" && !confirmPanel.hidden) closeConfirm();
+    }, true);
+    exitButton.addEventListener("click", () => {
+      confirmPanel.hidden = false;
+      document.getElementById("exit-no").focus();
+    });
+    document.getElementById("exit-no").addEventListener("click", closeConfirm);
+    document.getElementById("exit-yes").addEventListener("click", async () => {
+      confirmPanel.hidden = true;
+      exitButton.hidden = true;
+      ended.hidden = false;
+      document.getElementById("again").focus();
+      try { await window.unityInstance.Quit(); } catch (e) { console.warn(e); }
+      window.unityInstance = null;
+      canvas.remove();
+    });
+    document.getElementById("again").addEventListener("click", () => location.reload());
     createUnityInstance(canvas, {
       dataUrl: "Build/WebGL.data",
       frameworkUrl: "Build/WebGL.framework.js",
@@ -34,7 +74,7 @@
       // スマホは描画負荷を抑えるため解像度の上限を設ける
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2)
     }, p => { fill.style.width = Math.round(p * 100) + "%"; })
-      .then(instance => { window.unityInstance = instance; loading.remove(); canvas.focus(); })
+      .then(instance => { window.unityInstance = instance; loading.remove(); exitButton.hidden = false; canvas.focus(); })
       .catch(e => { message.textContent = "読み込みに失敗しました: " + e; });
   </script>
 </body>
